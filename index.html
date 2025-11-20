@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verificador de IDs con Hashing</title>
+    <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<div class="container">
+    <h2>Verificador de IDs</h2>
+
+    <input id="id-input" placeholder="Ingrese un ID de 10 caracteres">
+
+    <button onclick="insertarID()">Insertar</button>
+    <button onclick="buscarID()">Buscar</button>
+    <button onclick="eliminarID()">Eliminar</button>
+    <button onclick="evaluarReglas()">Evaluar Reglas</button>
+
+    <div id="msg"></div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="mostrarTab('tabla')">Tabla Hash</button>
+        <button class="tab-btn" onclick="mostrarTab('validaciones')">Validaciones</button>
+        <button class="tab-btn" onclick="mostrarTab('reglas')">Reglas Lógicas</button>
+    </div>
+
+    <!-- Contenido de Tabs -->
+    <div id="tabla" class="tab-content active">
+        <table id="tabla-hash">
+            <thead>
+                <tr><th>Posición</th><th>ID</th></tr>
+            </thead>
+            <tbody id="cuerpo-tabla"></tbody>
+        </table>
+    </div>
+
+    <div id="validaciones" class="tab-content">
+        <pre id="log-validaciones">Aún no hay validaciones…</pre>
+    </div>
+
+    <div id="reglas" class="tab-content">
+        <pre id="log-reglas">Aún no se han evaluado reglas…</pre>
+    </div>
+</div>
+
+<script>
+const TAM = 10;
+let tabla = Array(TAM).fill(null);
+let logValid = [];
+
+/* ===============================
+      ACTUALIZAR TABLA
+=============================== */
+function actualizarTabla() {
+    let html = "";
+    for (let i = 0; i < TAM; i++) {
+        const value = tabla[i] ?? "<span style='color:grey'>— vacío —</span>";
+        html += `<tr><td>${i}</td><td>${value}</td></tr>`;
+    }
+    document.getElementById("cuerpo-tabla").innerHTML = html;
+}
+actualizarTabla();
+
+function mostrar(msg) {
+    document.getElementById("msg").textContent = msg;
+}
+
+/* Función Hash */
+function hash(id) {
+    let suma = 0;
+    for (let i = 0; i < id.length; i++) {
+        const n = parseInt(id[i]);
+        if (!isNaN(n)) suma += n;
+    }
+    return suma % 11;
+}
+
+/* mod 11 */
+function validarModulo11(id) {
+    if (id.length !== 10) {
+        logValid.push(`${id} →  Longitud incorrecta`);
+        return false;
+    }
+
+    let suma = 0;
+    for (let i = 0; i < 9; i++) {
+        const dig = parseInt(id[i]);
+        if (isNaN(dig)) {
+            logValid.push(`${id} → ❌ Caracter inválido`);
+            return false;
+        }
+        suma += dig * (10 - i);
+    }
+
+    const resto = suma % 11;
+    let verif = 11 - resto;
+    if (verif === 10) verif = "X";
+    if (verif === 11) verif = 0;
+
+    const valido = (id[9].toString() === verif.toString());
+
+    logValid.push(`${id} → ${valido ? "✔" : "❌"}  Suma=${suma}, DígVerif=${verif}`);
+
+    document.getElementById("log-validaciones").textContent = logValid.join("\n");
+
+    return valido;
+}
+
+/* Insertar */
+function insertarID() {
+    const id = document.getElementById("id-input").value.trim().toUpperCase();
+
+    if (!validarModulo11(id)) {
+        mostrar("ID inválido.");
+        mostrarTab("validaciones");
+        return;
+    }
+
+    if (tabla.includes(id)) {
+        mostrar("Ese ID ya existe en la tabla.");
+        return;
+    }
+
+    const pos = hash(id);
+    for (let i = 0; i < TAM; i++) {
+        const idx = (pos + i) % TAM;
+        if (tabla[idx] === null) {
+            tabla[idx] = id;
+            actualizarTabla();
+            mostrar(`ID insertado en la posición ${idx}`);
+            return;
+        }
+    }
+
+    mostrar("Tabla llena.");
+}
+
+/* Buscar */
+function buscarID() {
+    const id = document.getElementById("id-input").value.trim().toUpperCase();
+    const pos = hash(id);
+
+    for (let i = 0; i < TAM; i++) {
+        const idx = (pos + i) % TAM;
+        if (tabla[idx] === id) {
+            mostrar(`ID encontrado en la posición ${idx}`);
+            return;
+        }
+    }
+
+    mostrar("ID no encontrado.");
+}
+
+/* Eliminar */
+function eliminarID() {
+    const id = document.getElementById("id-input").value.trim().toUpperCase();
+    const pos = hash(id);
+
+    for (let i = 0; i < TAM; i++) {
+        const idx = (pos + i) % TAM;
+        if (tabla[idx] === id) {
+            tabla[idx] = null;
+            actualizarTabla();
+            mostrar(`ID eliminado de la posición ${idx}`);
+            return;
+        }
+    }
+
+    mostrar("ID no encontrado.");
+}
+
+/* Reglas */
+function evaluarReglas() {
+
+    const hayDatos = tabla.some(v => v !== null);
+    const noDuplicados = new Set(tabla.filter(v => v)).size === tabla.filter(v => v).length;
+    const todosValidos = tabla.every(v => v === null || validarModulo11(v));
+    const todos10chars = tabla.every(v => v === null || v.length === 10);
+    const hayVacios = tabla.includes(null);
+    const todoTieneHash = tabla.every(v => v === null || hash(v) >= 0);
+
+    const reglas = `
+1. Si un ID es válido → se puede insertar: ${todosValidos}
+2. Todo ID almacenado aparece en una celda: ${hayDatos}
+3. No puede haber IDs duplicados: ${noDuplicados}
+4. Todo ID tiene hash definido → ${todoTieneHash}
+5. Existe al menos una celda vacía → ${hayVacios}
+6. Todo ID almacenado tiene 10 caracteres → ${todos10chars}
+    `;
+
+    document.getElementById("log-reglas").textContent = reglas;
+    mostrar("Reglas evaluadas.");
+    mostrarTab("reglas");
+}
+
+function mostrarTab(id) {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+
+    document.querySelector(`[onclick="mostrarTab('${id}')"]`).classList.add("active");
+    document.getElementById(id).classList.add("active");
+}
+</script>
+
+</body>
+</html>
